@@ -1,7 +1,8 @@
 // Token-launch radar entry point (make.fun bounty token-radar-01).
-// Reads /input/snapshot.json, fits the valuation & peer-odds models from the snapshot's
-// own clean traded DeFi tokens, validates held-out twice (LOO-CV + walk-forward),
-// writes board.json, copies dashboard/ + screenshots/ + data.js, and builds dossier.json.
+// Reads /input/snapshot.json, fits the L1-IRLS Ridge valuation model (uniform auxiliary
+// prior) and median-hinge logistic peer-odds survival model from the snapshot's own
+// clean DeFi protocols, validates held-out twice (LOO-CV + walk-forward), writes
+// board.json, copies dashboard/ + screenshots/ + data.js, and builds dossier.json.
 // Run: mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../token-radar-01-kit/input/snapshot.json
 
 import * as fs from 'node:fs';
@@ -149,8 +150,9 @@ function main(): void {
 
   const u = summary.universe;
   const v = summary.validation;
+  const vc = summary.verdict_counts;
   process.stdout.write(
-    `token radar: ${board.length} rows (${u.watchlist_covered}/${u.watchlist_total} watchlist + ${u.discovery_total} discovery; ${u.total}/${u.total} accounted: ${u.trading_total} trading [${u.trading_model_priced} model comps], ${u.excluded_total} excl), LOO ${v.loo_model.med_x}x vs ${v.loo_flat25.med_x}x flat, WF ${v.wf_model.med_x}x vs ${v.wf_flat25.med_x}x flat, odds AUC ${summary.odds.auc_10f}, ${shotCount} shots, dossier ${dossierBytes.byteLength} bytes\n`
+    `token radar: ${board.length} rows (${u.watchlist_covered}/${u.watchlist_total} watchlist + ${u.discovery_total} discovery; ${u.total}/${u.total} accounted: ${u.trading_total} trading [${u.trading_model_priced} model comps], ${u.excluded_total} excl), LOO ${v.loo_model.med_x}x vs ${v.loo_flat25.med_x}x flat, WF ${v.wf_model.med_x}x vs ${v.wf_flat25.med_x}x flat, odds AUC ${summary.odds.auc_10f}, verdicts ${vc.FARM}/${vc.THIN}/${vc.SKIP}, ${shotCount} shots, dossier ${dossierBytes.byteLength} bytes\n`
   );
 }
 

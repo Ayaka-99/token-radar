@@ -1,8 +1,8 @@
 // Token-launch valuation & peer-odds engine (Node 22, standard library only).
 // Fits every valuation parameter dynamically from the snapshot's clean non-excluded
-// priced DeFi tokens via robust L1-IRLS Ridge regression with two-level Empirical
-// Bayes sector shrinkage, validates held-out twice (LOO-CV + temporal walk-forward),
-// and fits a 10-fold validated peer tokenization survival model with feature ablations.
+// priced DeFi tokens via robust L1-IRLS Ridge regression with uniform auxiliary shrinkage
+// and two-level Empirical Bayes sector shrinkage, validates held-out twice (LOO-CV +
+// temporal walk-forward), and fits a 10-fold validated median-hinge survival odds model.
 // Pure & deterministic: no network, no Date.now(), no Math.random(), no hardcoded names.
 
 import { evaluateFarmEconomics, farmSteps, type FarmVerdict } from './farm.ts';
@@ -50,6 +50,7 @@ export interface BoardRow {
   ageDays: number | null;
   watchlist: boolean;
   above_floor: boolean;
+  sibling_token: string | null;
   implied_value_usd: number;
   raw_implied_usd: number;
   band_lo_usd: number;
@@ -122,11 +123,13 @@ export interface FittedOddsModel {
   b0: number;
   b_tvl: number;
   b_age: number;
+  b_age_hi: number;
   b_age_miss: number;
   b_ch: number;
   b_g: number;
   ref_log_tvl: number;
   ref_log_age: number;
+  ref_g: number;
   fam_eff: Record<string, number>;
   cat_eff: Record<string, number>;
   brier_10f: number;
@@ -179,7 +182,16 @@ export interface CompRow {
   change_7d: number | null;
   ageDays: number | null;
   chainCount: number;
+  clean: boolean;
   status: 'model' | 'excluded' | 'unpriced';
+}
+
+export interface ExcludedRow {
+  slug: string;
+  name: string;
+  category: string;
+  tvl_usd: number;
+  reason: string;
 }
 
 export interface UniverseAccounting {
@@ -211,6 +223,7 @@ export interface BoardSummary {
   age_curve: AgeBucketStat[];
   comps: CompRow[];
   all_trading: CompRow[];
+  excluded_pretoken: ExcludedRow[];
   verdict_counts: { FARM: number; THIN: number; SKIP: number };
 }
 
@@ -275,7 +288,8 @@ const EXCLUDED_NAME_WORDS = /\b(wrapped|staked|staking)\b/i;
 const EXCLUDED_NAME_PREFIX = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/i;
 const EXCLUDED_NAME_VERSION = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
 
-// Generic DeFi words that must not trigger slug-prefix tokenized-sibling matching.
+// Generic DeFi words (including common 3-char tickers/chains) that must not trigger
+// slug-prefix tokenized-sibling matching.
 const GENERIC_SLUG_ROOTS = new Set([
   'defi', 'meta', 'open', 'zero', 'base', 'coin', 'swap', 'pool', 'safe', 'hash',
   'omni', 'real', 'true', 'blue', 'gold', 'moon', 'star', 'fire', 'cash', 'bank',
@@ -285,16 +299,17 @@ const GENERIC_SLUG_ROOTS = new Set([
   'crypto', 'global', 'market', 'bridge', 'oracle', 'social', 'wallet', 'native',
   'public', 'mirror', 'matrix', 'future', 'margin', 'option', 'lending', 'staking',
   'finance', 'network', 'capital', 'digital', 'virtual', 'wrapped', 'staked',
+  'eth', 'btc', 'usd', 'dex', 'dao', 'web', 'pay', 'bit', 'one', 'net', 'pro',
+  'all', 'top', 'new', 'cap', 'set', 'red', 'sun', 'ray', 'arc', 'ink', 'bob',
+  'tac', 'sei', 'sui', 'ton', 'sol', 'arb', 'opt',
 ]);
 
 const MIN_IMPLIED_USD = 1_000_000;
 const MAX_IMPLIED_USD = 1e14;
 const LAM_TVL = 0.5;
-const LAM_G = 50.0;
-const LAM_AGE = 80.0;
-const LAM_CH = 40.0;
-const LAM_FAM = 3.0;
-const LAM_CAT = 12.0;
+const LAM_AUX = 50.0; // Single uniform auxiliary Ridge prior across 7d growth, age, and chains
+const LAM_FAM = 2.5;
+const LAM_CAT = 10.0;
 const L1_EPS = 0.15;
 const IRLS_ITERS = 18;
 const MATURE_AGE_DAYS = 1460;
@@ -358,13 +373,14 @@ export function hasTokenRecord(p: SnapshotProtocol): boolean {
   );
 }
 
-export function collectTokenizedSlugRoots(protocols: SnapshotProtocol[]): Set<string> {
-  const roots = new Set<string>();
+export function collectTokenizedSlugRoots(protocols: SnapshotProtocol[]): Map<string, string> {
+  const roots = new Map<string, string>();
   for (const p of protocols) {
     if (!hasTokenRecord(p)) continue;
     const root = p.slug.split('-')[0]!;
-    if (root.length >= 4 && !GENERIC_SLUG_ROOTS.has(root)) {
-      roots.add(root);
+    if (root.length >= 3 && !GENERIC_SLUG_ROOTS.has(root) && !roots.has(root)) {
+      const label = p.symbol ? `${p.slug} (${p.symbol})` : p.slug;
+      roots.set(root, label);
     }
   }
   return roots;
@@ -372,7 +388,7 @@ export function collectTokenizedSlugRoots(protocols: SnapshotProtocol[]): Set<st
 
 export function excludedReason(
   p: SnapshotProtocol,
-  tokenizedRoots?: Set<string>,
+  tokenizedRoots?: Map<string, string> | Set<string>,
   watchlistSet?: Set<string>
 ): string | null {
   if (p.category !== null && EXCLUDED_CATEGORIES.has(p.category)) return p.category;
@@ -514,9 +530,9 @@ export function fitValuationModel(
   const lams = new Array<number>(d).fill(LAM_FAM);
   lams[0] = 0;
   lams[1] = useTvl ? LAM_TVL : 1e6;
-  lams[2] = useGrowth ? LAM_G : 1e6;
-  lams[3] = useAge ? LAM_AGE : 1e6;
-  lams[4] = useChains ? LAM_CH : 1e6;
+  lams[2] = useGrowth ? LAM_AUX : 1e6;
+  lams[3] = useAge ? LAM_AUX : 1e6;
+  lams[4] = useChains ? LAM_AUX : 1e6;
   if (!useFam) {
     for (let k = 5; k < d; k++) lams[k] = 1e6;
   }
@@ -708,35 +724,46 @@ function fitOddsCore(
   const useChains = opts.useChains ?? true;
   const useGrowth = opts.useGrowth ?? true;
 
-  const refLogTvl = r6(median(train.map((p) => Math.log(p.tvl_usd))));
+  const refLogTvl = r6(median(train.map((p) => Math.log(Math.max(1, Math.round(p.tvl_usd))))));
   const ages: number[] = [];
+  const gs: number[] = [];
   let nTok = 0;
   for (const p of train) {
     const ad = ageDaysBetween(p.listed_at, asOf);
     if (ad !== null) ages.push(Math.log1p(ad));
+    if (p.change_7d !== null) {
+      const gR = Math.round(p.change_7d * 100) / 100;
+      gs.push(clamp(gR, -40, 60) / 100);
+    }
     if (hasTokenRecord(p)) nTok++;
   }
   const refLogAge = r6(ages.length > 0 ? median(ages) : Math.log1p(365));
+  const refG = r6(gs.length > 0 ? median(gs) : 0);
   const famIdx = new Map<string, number>();
   FAMILIES.forEach((f, i) => famIdx.set(f, i));
 
   const n = train.length;
-  const d = 6 + FAMILIES.length;
+  const d = 7 + FAMILIES.length;
   const X: number[][] = new Array(n);
   const y: number[] = new Array(n);
   for (let i = 0; i < n; i++) {
     const p = train[i]!;
+    const tvl = Math.max(1, Math.round(p.tvl_usd));
     const ad = ageDaysBetween(p.listed_at, asOf);
+    const la = ad !== null ? Math.log1p(ad) - refLogAge : 0;
+    const gR = p.change_7d !== null ? Math.round(p.change_7d * 100) / 100 : null;
+    const gTerm = gR !== null ? Math.tanh((clamp(gR, -40, 60) / 100 - refG) / 0.1) : 0;
     const row = new Array<number>(d).fill(0);
     row[0] = 1;
-    row[1] = useTvl ? Math.log(p.tvl_usd) - refLogTvl : 0;
-    row[2] = useAge && ad !== null ? Math.log1p(ad) - refLogAge : 0;
-    row[3] = useAge && ad === null ? 1 : 0;
-    row[4] = useChains ? Math.log(Math.max(1, p.chains.length)) : 0;
-    row[5] = useGrowth && p.change_7d !== null ? clamp(p.change_7d, -40, 60) / 100 : 0;
+    row[1] = useTvl ? Math.log(tvl) - refLogTvl : 0;
+    row[2] = useAge && ad !== null ? la : 0;
+    row[3] = useAge && ad !== null ? Math.max(0, la) : 0;
+    row[4] = useAge && ad === null ? 1 : 0;
+    row[5] = useChains ? Math.log(Math.max(1, p.chains.length)) : 0;
+    row[6] = useGrowth ? gTerm : 0;
     if (useFam) {
       const fi = famIdx.get(familyOf(p.category)) ?? famIdx.get('Other DeFi')!;
-      row[6 + fi] = 1;
+      row[7 + fi] = 1;
     }
     X[i] = row;
     y[i] = hasTokenRecord(p) ? 1 : 0;
@@ -747,13 +774,14 @@ function fitOddsCore(
     useTvl ? 2 : 1e6,
     useAge ? 2 : 1e6,
     useAge ? 2 : 1e6,
+    useAge ? 2 : 1e6,
     useChains ? 10 : 1e6,
     useGrowth ? 2 : 1e6,
     ...new Array<number>(FAMILIES.length).fill(useFam ? 6 : 1e6),
   ];
   const beta = new Array<number>(d).fill(0);
 
-  for (let iter = 0; iter < 10; iter++) {
+  for (let iter = 0; iter < 12; iter++) {
     const H: number[][] = Array.from({ length: d }, () => new Array<number>(d).fill(0));
     const grad = new Array<number>(d).fill(0);
     for (let i = 0; i < n; i++) {
@@ -798,15 +826,15 @@ function fitOddsCore(
         ch.set(c, (ch.get(c) ?? 0) + pr * (1 - pr));
       }
       for (const c of uniqueCats) {
-        const gVal = (cg.get(c) ?? 0) - 2.0 * catLogit[c]!;
-        const hVal = (ch.get(c) ?? 0) + 2.0;
+        const gVal = (cg.get(c) ?? 0) - 1.5 * catLogit[c]!;
+        const hVal = (ch.get(c) ?? 0) + 1.5;
         catLogit[c] = clamp(catLogit[c]! + gVal / hVal, -2.5, 2.5);
       }
     }
   }
 
   const famEff: Record<string, number> = {};
-  for (let k = 0; k < FAMILIES.length; k++) famEff[FAMILIES[k]!] = useFam ? r6(beta[6 + k]!) : 0;
+  for (let k = 0; k < FAMILIES.length; k++) famEff[FAMILIES[k]!] = useFam ? r6(beta[7 + k]!) : 0;
   const catEff: Record<string, number> = {};
   for (const c of uniqueCats) catEff[c] = useFam ? r6(catLogit[c]!) : 0;
 
@@ -816,11 +844,13 @@ function fitOddsCore(
     b0: r6(beta[0]!),
     b_tvl: useTvl ? r6(beta[1]!) : 0,
     b_age: useAge ? r6(beta[2]!) : 0,
-    b_age_miss: useAge ? r6(beta[3]!) : 0,
-    b_ch: useChains ? r6(beta[4]!) : 0,
-    b_g: useGrowth ? r6(beta[5]!) : 0,
+    b_age_hi: useAge ? r6(beta[3]!) : 0,
+    b_age_miss: useAge ? r6(beta[4]!) : 0,
+    b_ch: useChains ? r6(beta[5]!) : 0,
+    b_g: useGrowth ? r6(beta[6]!) : 0,
     ref_log_tvl: refLogTvl,
     ref_log_age: refLogAge,
+    ref_g: refG,
     fam_eff: famEff,
     cat_eff: catEff,
   };
@@ -829,7 +859,8 @@ function fitOddsCore(
 export function predictTokenOdds(
   p: {
     category: string | null;
-    chains: string[];
+    chains?: string[];
+    chainCount?: number;
     tvl_usd: number;
     change_7d?: number | null;
     listed_at?: string | null;
@@ -838,19 +869,23 @@ export function predictTokenOdds(
   asOf: string,
   odds: Pick<
     FittedOddsModel,
-    'b0' | 'b_tvl' | 'b_age' | 'b_age_miss' | 'b_ch' | 'b_g' | 'ref_log_tvl' | 'ref_log_age' | 'fam_eff' | 'cat_eff'
+    'b0' | 'b_tvl' | 'b_age' | 'b_age_hi' | 'b_age_miss' | 'b_ch' | 'b_g' | 'ref_log_tvl' | 'ref_log_age' | 'ref_g' | 'fam_eff' | 'cat_eff'
   >
 ): { peerRate: number; matureRate: number; remOdds: number } {
   const cat = p.category ?? 'Uncategorized';
   const fam = familyOf(p.category);
+  const tvl = Math.max(1, Math.round(p.tvl_usd));
   const ad = p.ageDays !== undefined ? p.ageDays : ageDaysBetween(p.listed_at ?? null, asOf);
-  const gTerm = p.change_7d !== undefined && p.change_7d !== null ? clamp(p.change_7d, -40, 60) / 100 : 0;
+  const chainCount = Math.max(1, p.chainCount !== undefined ? p.chainCount : (p.chains?.length ?? 1));
+  const gR = p.change_7d !== undefined && p.change_7d !== null ? Math.round(p.change_7d * 100) / 100 : null;
+  const gTerm = gR !== null ? Math.tanh((clamp(gR, -40, 60) / 100 - odds.ref_g) / 0.1) : 0;
   const probAt = (age: number | null): number => {
+    const la = age !== null ? Math.log1p(age) - odds.ref_log_age : 0;
     const z =
       odds.b0 +
-      odds.b_tvl * (Math.log(Math.max(1, p.tvl_usd)) - odds.ref_log_tvl) +
-      (age !== null ? odds.b_age * (Math.log1p(age) - odds.ref_log_age) : odds.b_age_miss) +
-      odds.b_ch * Math.log(Math.max(1, p.chains.length)) +
+      odds.b_tvl * (Math.log(tvl) - odds.ref_log_tvl) +
+      (age !== null ? odds.b_age * la + odds.b_age_hi * Math.max(0, la) : odds.b_age_miss) +
+      odds.b_ch * Math.log(chainCount) +
       odds.b_g * gTerm +
       (odds.fam_eff[fam] ?? 0) +
       (odds.cat_eff[cat] ?? 0);
@@ -859,7 +894,7 @@ export function predictTokenOdds(
   const peerRate = probAt(ad);
   const matureAge = ad !== null ? Math.max(ad, MATURE_AGE_DAYS) : MATURE_AGE_DAYS;
   const matureRate = Math.max(peerRate, probAt(matureAge));
-  // Conditional survival hazard over remaining horizon to 4 years (declines with age as holdouts age out)
+  // Conditional survival hazard over remaining horizon to 4 years (declines cleanly to 5% floor for 4y+ holdouts)
   const remOdds =
     ad !== null
       ? clamp((matureRate - peerRate) / Math.max(0.08, 1 - peerRate), 0.05, 0.85)
@@ -1058,14 +1093,14 @@ export function runValidation(
       slope: `β=${fullModel.b_age.toFixed(3)}`,
       valOpts: { useAge: false },
       oddsOpts: { useAge: false },
-      role: '#1 odds + hold window',
+      role: '#1 survival odds + hold',
     },
     {
       term: '7-day TVL flow',
       slope: `β=${fullModel.b_g.toFixed(3)}`,
       valOpts: { useGrowth: false },
       oddsOpts: { useGrowth: false },
-      role: 'Odds + entry timing',
+      role: '#2 survival odds + entry',
     },
   ];
   const ablations: TermAblation[] = ablateSpecs.map((spec) => {
@@ -1203,6 +1238,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; summary: Bo
 
   const watchlistProtos: SnapshotProtocol[] = [];
   const discoveryProtos: SnapshotProtocol[] = [];
+  const excludedPretoken: ExcludedRow[] = [];
   const excludedReasons: Record<string, number> = {};
   let excludedTotal = 0;
   let pretokenTotal = 0;
@@ -1225,12 +1261,20 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; summary: Bo
         if (reason !== null) {
           excludedTotal++;
           excludedReasons[reason] = (excludedReasons[reason] ?? 0) + 1;
+          excludedPretoken.push({
+            slug: p.slug,
+            name: p.name,
+            category: p.category ?? 'Uncategorized',
+            tvl_usd: Math.round(p.tvl_usd),
+            reason,
+          });
         } else {
           discoveryProtos.push(p);
         }
       }
     }
   }
+  excludedPretoken.sort((a, b) => b.tvl_usd - a.tvl_usd || a.slug.localeCompare(b.slug));
 
   for (const slug of snapshot.watchlist) {
     if (!bySlug.has(slug)) {
@@ -1301,6 +1345,10 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; summary: Bo
     const econ = evaluateFarmEconomics(farmInput);
     const steps = farmSteps(farmInput);
     verdictCounts[econ.verdict]++;
+    const siblingToken =
+      item.watchlist && p.slug.includes('-')
+        ? (tokenizedRoots.get(p.slug.split('-')[0]!) ?? null)
+        : null;
 
     board.push({
       rank: i + 1,
@@ -1314,6 +1362,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; summary: Bo
       ageDays: item.pred.ageDays,
       watchlist: item.watchlist,
       above_floor: p.tvl_usd >= snapshot.floor_usd,
+      sibling_token: siblingToken,
       implied_value_usd: finalVal,
       raw_implied_usd: rawVal,
       band_lo_usd: Math.min(item.pred.lo, finalVal),
@@ -1441,6 +1490,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; summary: Bo
         change_7d: p.change_7d === null ? null : Math.round(p.change_7d * 100) / 100,
         ageDays: ageDaysBetween(p.listed_at, snapshot.as_of),
         chainCount: Math.max(1, p.chains.length),
+        clean: excludedReason(p) === null,
         status,
       };
     })
@@ -1486,6 +1536,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; summary: Bo
       age_curve: ageCurve,
       comps,
       all_trading: allTrading,
+      excluded_pretoken: excludedPretoken,
       verdict_counts: verdictCounts,
     },
   };

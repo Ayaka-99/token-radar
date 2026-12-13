@@ -55,25 +55,30 @@ const GAS_TIERS: Array<[number, string[]]> = [
   [0.3, ['RSK']],
   [0.1, ['Avalanche', 'Stacks']],
   [0.08, ['Binance']],
-  [0.05, ['Arbitrum', 'Optimism', 'zkSync Era', 'Starknet', 'Provenance']],
-  [0.04, ['Linea', 'Scroll', 'Blast']],
-  [0.03, ['Base', 'Mantle', 'Manta', 'Hemi', 'Citrea']],
+  [0.05, ['Arbitrum', 'Optimism', 'zkSync Era', 'Starknet', 'Provenance', 'Cardano', 'Doge']],
+  [0.04, ['Linea', 'Scroll', 'Blast', 'Polygon zkEVM']],
+  [0.03, ['Base', 'Mantle', 'Manta', 'Hemi', 'Citrea', 'BOB', 'Bitlayer', 'Metis', 'Zircuit', 'Taiko', 'Goat']],
   [
     0.02,
     [
       'Polygon', 'Ink', 'Unichain', 'Monad', 'Berachain', 'Katana', 'Morph',
-      'Robinhood Chain', 'Plume Mainnet', 'Bittensor', 'BSquared', 'Mezo',
-      'Op_Bnb', 'Sophon', 'World Chain', 'Reya Network', 'Fluent', 'Pharos',
-      'Canton', 'Story', 'Etherlink', 'Strato', 'Hibachi', 'Babylon Genesis',
-      'Bifrost Network', 'ZIGChain', 'Aleo', 'CORE',
+      'Robinhood Chain', 'Plume Mainnet', 'Plume', 'Bittensor', 'Bittensor EVM',
+      'BSquared', 'Mezo', 'Op_Bnb', 'Sophon', 'World Chain', 'Reya Network',
+      'Fluent', 'Pharos', 'Canton', 'Story', 'Etherlink', 'Strato', 'Hibachi',
+      'Babylon Genesis', 'Bifrost Network', 'ZIGChain', 'Aleo', 'CORE',
+      'TAC', 'Soneium', 'Mode', 'X Layer', 'Fraxtal', 'Swellchain', 'ApeChain',
+      'Corn', 'Cronos', 'Litecoin', 'Filecoin', 'Rayls', 'Elysium Kinetiq',
+      'BOT Chain', 'MetalL2', 'ZetaChain', 'Lisk', 'HeLa', 'zkLink', 'Moonbeam',
     ],
   ],
   [
     0.01,
     [
       'Sei', 'Solana', 'Hyperliquid L1', 'Sui', 'Aptos', 'Stellar', 'Plasma',
-      'Tempo', 'Ripple', 'Flare', 'Algorand', 'Arc', 'Stable', 'Noble',
-      'RISE', 'XION', 'Celo', 'Ronin', 'Klaytn', 'Flow', 'Qubic',
+      'Tempo', 'Ripple', 'XRPL EVM', 'Flare', 'Algorand', 'Arc', 'Stable',
+      'Noble', 'RISE', 'XION', 'Celo', 'Ronin', 'Klaytn', 'Flow', 'Qubic',
+      'Sonic', 'Fantom', 'Near', 'MegaETH', 'Kava', 'Zcash', 'Peaq', 'Pulse',
+      'Telos', 'Saga', 'Nibiru', 'Evmos', 'ThunderCore', 'Astar',
     ],
   ],
 ];
@@ -167,69 +172,69 @@ export interface FamilyProfile {
 export const FAMILY_PROFILES: Record<FamilyId, FamilyProfile> = {
   curator: {
     asset: 'USDC or WETH',
-    entry: 'deposit into the deepest stablecoin vault {N} curates',
-    weekly: 'audit vault market allocation and claim any streamed incentives',
-    risk: 'Curated vaults inherit bad debt from every underlying lending market; cap one curator under 20% of stables',
-    exit: 'redeem vault shares; large exits can wait on idle liquidity',
+    entry: 'deposit {C} into the deepest stablecoin vault {N} curates',
+    weekly: 'audit vault allocation and claim streamed incentives',
+    risk: 'Verify {N} vault caps and underlying lending markets; cap any curator <20% of stables',
+    exit: 'redeem vault shares (large exits wait on idle liquidity)',
     exitTime: '1–2 days',
     feeBps: 5,
     yieldBearing: true,
   },
   yield: {
     asset: 'USDC or ETH',
-    entry: "deposit into {N}'s highest-TVL vault or pool",
+    entry: "deposit {C} into {N}'s highest-TVL vault or pool",
     weekly: 'claim accrued yield and compound once',
-    risk: 'Yield strategies stack underlying protocol risk on contract risk; verify audit and withdrawal queue first',
-    exit: 'withdraw vault shares and claim residual rewards',
+    risk: 'Check {N} audits, strategy dependencies, and withdrawal queue terms first',
+    exit: 'withdraw vault shares and residual yield',
     exitTime: 'same day',
     feeBps: 10,
     yieldBearing: true,
   },
   lending: {
-    asset: 'blue-chip collateral (ETH, BTC wrapper or USDC)',
-    entry: 'supply collateral on {N} and borrow a stablecoin below 35% LTV',
-    weekly: 'repay 10% of the loan and re-borrow so supply and borrow both log activity',
-    risk: 'Collateral drawdowns trigger liquidation; keep health factor above 1.8 with a price alert',
-    exit: 'repay borrow balance in full, then withdraw collateral',
+    asset: 'ETH, BTC wrapper or USDC',
+    entry: 'supply {C} collateral on {N} and borrow up to {B} USDC (<35% LTV)',
+    weekly: 'repay 10% of debt and re-borrow so supply and borrow log activity',
+    risk: 'Set price alerts and verify {N} liquidation thresholds; keep health factor >1.8',
+    exit: 'repay borrow balance in full and withdraw collateral',
     exitTime: 'same day',
     feeBps: 15,
     yieldBearing: true,
   },
   cdp: {
-    asset: 'accepted collateral (ETH, LSTs or BTC wrapper)',
-    entry: 'open a {N} vault and mint its stablecoin above 200% collateral ratio',
-    weekly: 'stake minted stablecoin in the savings pool and top up collateral if ratio slips',
-    risk: 'Redemptions and liquidations hit the lowest collateral ratios first; stay well above the floor',
+    asset: 'ETH, LST or BTC wrapper',
+    entry: 'deposit {C} into a {N} vault and mint up to {B} stablecoin (>200% CR)',
+    weekly: 'stake minted stablecoin in savings and top up collateral if ratio slips',
+    risk: 'Check {N} minimum collateral ratio and redemption queue; stay well above floor',
     exit: 'repay minted debt and withdraw collateral',
     exitTime: 'same day',
     feeBps: 20,
     yieldBearing: true,
   },
   exchange: {
-    asset: 'two liquid assets for a major pair',
-    entry: "provide liquidity in {N}'s deepest correlated pair and execute 3 small swaps",
-    weekly: 'run one swap and re-center range if price drifts out of bounds',
-    risk: 'Impermanent loss can outpace fees on volatile pairs; stick to stable or correlated pairs',
-    exit: 'remove LP position and collect swap fees',
+    asset: 'correlated pair (USDC/USDT or native/LST)',
+    entry: "split {C} 50/50 in {N}'s deepest correlated pool and run 3 × {S} swaps",
+    weekly: 'run one {S} swap and re-center LP range if price drifts out of bounds',
+    risk: 'Verify {N} pool depth and fee tier; use correlated pairs to limit IL',
+    exit: 'remove LP position and collect accrued swap fees',
     exitTime: 'same day',
     feeBps: 25,
     yieldBearing: true,
   },
   otc: {
     asset: 'USDC',
-    entry: 'complete venue onboarding on {N} and post maker limit orders in its deepest spot pair',
-    weekly: 'refresh two maker fills or rotate idle liquidity across active OTC books',
-    risk: 'Orderbook and OTC venues carry counterparty, settlement and KYC eligibility limits',
-    exit: 'cancel open orders and withdraw settled USDC balance',
+    entry: 'complete {N} onboarding and post {C} in maker limit orders on its deepest book',
+    weekly: 'refresh two {S} maker fills or rotate liquidity across active OTC books',
+    risk: 'Confirm {N} KYC/region eligibility, custody terms, and withdrawal limits first',
+    exit: 'cancel open orders and withdraw settled USDC',
     exitTime: 'same day',
     feeBps: 20,
     yieldBearing: false,
   },
   perpetuals: {
     asset: 'USDC margin',
-    entry: 'deposit margin on {N} and open/close small 1–2x delta-neutral trades',
-    weekly: 'generate steady weekly volume at 1–2x; points reward consistent volume over leverage',
-    risk: 'Taker fees, funding swings and sudden wicks liquidate positions above 2x',
+    entry: 'deposit {C} margin on {N} and run 1–2x delta-neutral trades (~{S} clip)',
+    weekly: 'generate steady weekly volume (~{S}–{B}) at 1–2x; points reward consistency',
+    risk: 'Check {N} taker fees, funding, and oracle spread; never exceed 2x leverage',
     exit: 'close open positions and withdraw USDC margin',
     exitTime: 'same day',
     feeBps: 40,
@@ -237,9 +242,9 @@ export const FAMILY_PROFILES: Record<FamilyId, FamilyProfile> = {
   },
   prediction: {
     asset: 'USDC',
-    entry: 'provide two-sided maker liquidity or buy paired YES/NO limit orders in liquid {N} markets',
-    weekly: 'rotate into 2–3 high-volume markets resolving within 30 days to build unique-market volume',
-    risk: 'Binary resolution, oracle disputes and thin books can lock or wipe unhedged positions',
+    entry: 'post paired YES/NO maker limit orders (~{S}/side) in liquid {N} markets',
+    weekly: 'rotate {S} across 2–3 high-volume markets resolving within 30 days',
+    risk: 'Audit {N} resolution criteria and oracle dispute rules; avoid thin unhedged books',
     exit: 'close or redeem resolved shares back to USDC',
     exitTime: 'same day',
     feeBps: 20,
@@ -247,29 +252,29 @@ export const FAMILY_PROFILES: Record<FamilyId, FamilyProfile> = {
   },
   rwa: {
     asset: 'USDC',
-    entry: "complete {N}'s KYC onboarding and subscribe to its tokenized yield fund",
-    weekly: 'verify NAV accrual and check reward distribution eligibility',
-    risk: 'Subscriptions may require KYC/non-US eligibility and redemptions settle only on business days',
-    exit: 'submit fund redemption request to USDC',
+    entry: "complete {N}'s KYC onboarding and subscribe {C} to its tokenized yield fund",
+    weekly: 'verify NAV accrual and confirm points/reward tracking eligibility',
+    risk: 'Confirm {N} KYC/non-US eligibility, issuer attestation, and business-day settlement',
+    exit: 'submit fund redemption request back to USDC',
     exitTime: '1–3 business days',
     feeBps: 15,
     yieldBearing: true,
   },
   basis: {
     asset: 'USDC or USDT',
-    entry: "mint {N}'s yield-bearing stablecoin and stake it for points",
-    weekly: 'check funding-rate yield; negative perp funding compresses or reverses payouts',
-    risk: 'Basis strategies depend on positive funding and custodian solvency; a depeg hits stakers first',
-    exit: 'initiate unstake cooldown (up to 7 days) and redeem',
+    entry: "mint {C} of {N}'s yield-bearing stablecoin and stake it for points",
+    weekly: 'check perp funding-rate yield; negative funding compresses payouts',
+    risk: 'Inspect {N} custodian proof-of-reserves and unstake cooldown; depegs hit stakers first',
+    exit: 'initiate unstake cooldown (up to 7 days) and redeem to USDC',
     exitTime: 'up to 7 days',
     feeBps: 20,
     yieldBearing: true,
   },
   staking: {
-    asset: 'native chain token or ETH',
-    entry: 'stake through {N} and hold the liquid receipt token in wallet',
-    weekly: 'review validator/operator uptime and claim staking incentives',
-    risk: 'Slashing, operator downtime and receipt-token secondary discounts are the main risks',
+    asset: 'native token or ETH',
+    entry: 'stake {C} through {N} and hold the liquid receipt token in wallet',
+    weekly: 'review validator uptime and claim streamed staking incentives',
+    risk: 'Check {N} validator slashing history, decentralization, and receipt peg first',
     exit: 'enter unstaking queue or swap receipt token',
     exitTime: '1–14 days',
     feeBps: 15,
@@ -277,9 +282,9 @@ export const FAMILY_PROFILES: Record<FamilyId, FamilyProfile> = {
   },
   bitcoin: {
     asset: 'BTC',
-    entry: 'deposit BTC into {N} and hold the minted receipt token',
+    entry: 'deposit {C} in BTC into {N} and hold the minted receipt token',
     weekly: 'verify BTC peg health and claim accrued protocol rewards',
-    risk: 'BTC wrappers rely on bridge or custodian security and redemptions can queue',
+    risk: 'Audit {N} bridge/custodian security and native BTC redemption queue first',
     exit: 'burn receipt token to redeem native BTC',
     exitTime: '1–3 days',
     feeBps: 25,
@@ -287,9 +292,9 @@ export const FAMILY_PROFILES: Record<FamilyId, FamilyProfile> = {
   },
   chain: {
     asset: 'ETH or USDC',
-    entry: 'bridge via canonical bridge into {N} and run 3 native actions (swap, lend, LP)',
-    weekly: 'execute one transaction in a distinct native app on {N}',
-    risk: 'Canonical bridge exits can take up to 7 days; size only what you can lock',
+    entry: 'bridge {C} via canonical bridge into {N} and run 3 native actions (swap, lend, LP)',
+    weekly: 'execute one {S} transaction in a distinct native app on {N}',
+    risk: 'Verify {N} canonical bridge exit delay (up to 7d) and native gas availability',
     exit: 'unwind native positions and bridge back out',
     exitTime: 'up to 7 days',
     feeBps: 25,
@@ -297,59 +302,59 @@ export const FAMILY_PROFILES: Record<FamilyId, FamilyProfile> = {
   },
   insurance: {
     asset: 'USDC or ETH',
-    entry: "underwrite coverage in {N}'s highest-capacity pool with clean claims history",
-    weekly: 'monitor active cover utilization, pending claims and streamed underwriting yield',
-    risk: 'Major covered-protocol exploits draw down underwriting capital and pause withdrawals',
-    exit: 'request withdrawal notice and redeem after cooldown window',
+    entry: "underwrite {C} in {N}'s highest-capacity pool with clean claims history",
+    weekly: 'monitor active cover utilization, pending claims, and underwriting yield',
+    risk: 'Review {N} covered-protocol risk exposure and claim-pause rules before underwriting',
+    exit: 'submit withdrawal notice and redeem after cooldown',
     exitTime: '3–7 days',
     feeBps: 15,
     yieldBearing: true,
   },
   payments: {
     asset: 'USDC or BTC',
-    entry: "open a funded channel or account on {N} and execute 3 distinct payment transfers",
-    weekly: 'route one merchant or peer payment to sustain active-account history',
-    risk: 'Custodial limits, channel liquidity imbalance and regional compliance gates can restrict access',
-    exit: 'settle open channels or balances back to self-custody wallet',
+    entry: 'open a funded channel/account ({C}) on {N} and run 3 distinct {S} transfers',
+    weekly: 'route one {S} payment to sustain active-account history',
+    risk: 'Confirm {N} custody limits, channel liquidity, and regional compliance rules',
+    exit: 'settle open channels back to self-custody wallet',
     exitTime: 'same day',
     feeBps: 15,
     yieldBearing: false,
   },
   cedefi: {
     asset: 'USDC or USDT',
-    entry: "complete {N}'s account onboarding and allocate into its primary on-chain yield sleeve",
+    entry: "complete {N}'s onboarding and allocate {C} into its primary yield sleeve",
     weekly: 'verify proof-of-reserves reporting and claim accrued rewards',
-    risk: 'CeDeFi blends off-chain custodian solvency with smart-contract risk; cap sizing strictly',
-    exit: 'submit withdrawal to self-custody wallet',
+    risk: 'Audit {N} custodian solvency disclosures and withdrawal SLA; cap sizing strictly',
+    exit: 'submit withdrawal back to self-custody wallet',
     exitTime: '1–2 days',
     feeBps: 15,
     yieldBearing: true,
   },
   indexes: {
     asset: 'USDC or ETH',
-    entry: "mint or buy {N}'s flagship index basket and stake it in the protocol gauge",
-    weekly: 'check basket rebalance weights and claim any gauge incentives',
-    risk: 'Index baskets carry full constituent market beta plus rebalancing slippage',
-    exit: 'unstake and redeem index shares for underlying assets or USDC',
+    entry: "mint or buy {C} of {N}'s flagship index basket and stake in its gauge",
+    weekly: 'check basket rebalance weights and claim gauge incentives',
+    risk: 'Review {N} constituent weights and mint/redeem slippage; carries full market beta',
+    exit: 'unstake and redeem index shares to underlying/USDC',
     exitTime: 'same day',
     feeBps: 25,
     yieldBearing: true,
   },
   governance: {
-    asset: 'USDC or partner governance token',
-    entry: 'lock or delegate a small position on {N} and cast an epoch gauge vote',
+    asset: 'USDC or partner gov token',
+    entry: 'lock or delegate {C} on {N} and cast an epoch gauge vote',
     weekly: 'vote in the weekly incentive epoch and claim bribe distributions',
-    risk: 'Vote-escrow locks cannot exit early and underlying token volatility can exceed bribes',
-    exit: 'claim final epoch rewards and withdraw once lock expires',
+    risk: 'Confirm {N} vote-escrow lock duration and exit terms; locks cannot exit early',
+    exit: 'claim final epoch rewards and withdraw principal at lock expiry',
     exitTime: 'at lock expiry',
     feeBps: 20,
     yieldBearing: true,
   },
   generic: {
     asset: 'USDC',
-    entry: "deposit into {N}'s primary active pool or product",
-    weekly: 'make one on-chain interaction (deposit, claim or governance action)',
-    risk: 'Newer contracts carry higher smart-contract risk; keep sizing conservative',
+    entry: "deposit {C} into {N}'s primary active pool or product",
+    weekly: 'make one on-chain interaction (deposit, claim, or governance)',
+    risk: 'Verify {N} contract audits, admin timelocks, and withdrawal path first',
     exit: 'withdraw principal and claim pending rewards',
     exitTime: 'same day',
     feeBps: 15,
@@ -371,10 +376,9 @@ export function getHoldWeeks(ageDays: number | null): number {
 
 export function fmtUsd(x: number): string {
   if (!Number.isFinite(x) || x < 0) return '$0.00';
-  if (x < 10) return `$${x.toFixed(2)}`;
+  if (x < 100) return `$${x.toFixed(2)}`;
   if (x < 1000) return `$${Math.round(x)}`;
-  const rounded = Math.round(x / 10) * 10;
-  return `$${rounded.toLocaleString('en-US')}`;
+  return `$${Math.round(x).toLocaleString('en-US')}`;
 }
 
 export function fmtShortUsd(x: number): string {
@@ -497,29 +501,43 @@ export function buildFarmPlan(input: FarmInput, capitalOverride?: number): FarmS
   const entryCalls = isStaging ? 4 : 2;
   const enterTime = isStaging ? '7 days' : '15 min';
   const chainTotal = input.chainCount ?? input.chains.length;
+  const capTxt = fmtUsd(econ.capitalUsd);
+  const sliceTxt = fmtUsd(Math.max(50, Math.round((econ.capitalUsd * 0.1) / 25) * 25));
+  const borrowTxt = fmtUsd(Math.max(100, Math.round((econ.capitalUsd * 0.3) / 50) * 50));
+  const fill = (t: string): string =>
+    t.replace(/\{N\}/g, input.name).replace(/\{C\}/g, capTxt).replace(/\{S\}/g, sliceTxt).replace(/\{B\}/g, borrowTxt);
 
   const steps: FarmStep[] = [];
 
-  // 1. Fund
+  // 1. Pre-entry check (chronologically first — before funding/depositing!)
+  steps.push({
+    title: 'Pre-entry check',
+    body: `${fill(profile.risk)}.`,
+    cost: '$0',
+    time: '10 min',
+  });
+
+  // 2. Fund
   const routeNote =
     econ.primaryChain !== econ.firstChain
       ? ` (${econ.primaryChain} saves gas vs ${econ.firstChain} at ${fmtUsd(firstGas)}/call.)`
       : '';
   steps.push({
     title: 'Fund',
-    body: `Send ${fmtUsd(econ.capitalUsd)} in ${profile.asset} to a dedicated wallet on ${econ.primaryChain}, plus ${fmtUsd(econ.gasUsd * 1.5)} in native gas for ${econ.totalCalls} calls.${routeNote}`,
+    body: `Send ${capTxt} in ${profile.asset} to a dedicated wallet on ${econ.primaryChain}, plus ${fmtUsd(econ.gasUsd * 1.5)} in native gas for ${econ.totalCalls} calls.${routeNote}`,
     cost: `${fmtUsd(pGas)} transfer`,
     time: '10 min',
   });
 
-  // 2. Enter
-  const entryAction = profile.entry.replace(/\{N\}/g, input.name);
+  // 3. Enter
+  const entryAction = fill(profile.entry);
   const entryCap = entryAction.charAt(0).toUpperCase() + entryAction.slice(1);
   let timingNote = '';
   if (isMomentum) {
     timingNote = ` Enter within 48 hours: TVL rose +${input.change_7d!.toFixed(1)}% in 7d, diluting later entrants.`;
   } else if (isStaging) {
-    timingNote = ` Stage in 3 tranches over 7 days: TVL fell ${Math.abs(input.change_7d!).toFixed(1)}% in 7d, so confirm outflows stabilize.`;
+    const tranche = fmtUsd(Math.round(econ.capitalUsd / 3));
+    timingNote = ` Stage in 3 × ${tranche} tranches over 7 days: TVL fell ${Math.abs(input.change_7d!).toFixed(1)}% in 7d, so confirm outflows stabilize.`;
   }
   const feeUsd = Math.round(((econ.capitalUsd * profile.feeBps) / 10_000) * 100) / 100;
   steps.push({
@@ -529,7 +547,7 @@ export function buildFarmPlan(input: FarmInput, capitalOverride?: number): FarmS
     time: enterTime,
   });
 
-  // 3. Second chain (multi-chain only)
+  // 4. Second chain (multi-chain only)
   if (econ.secondaryChain) {
     const bFee = econ.primaryChain === 'Ethereum' || econ.secondaryChain === 'Ethereum' ? 4 : 1;
     steps.push({
@@ -540,12 +558,14 @@ export function buildFarmPlan(input: FarmInput, capitalOverride?: number): FarmS
     });
   }
 
-  // 4. Hold
+  // 5. Hold
   let tenureNote: string;
   if (input.ageDays === null) {
     tenureNote = 'Listing date is unreported, so use a standard 4-week snapshot window.';
   } else if (input.ageDays < 180) {
     tenureNote = `Only ${Math.round(input.ageDays)}d tracked with no token; hold 6 weeks to anchor early-cohort multipliers.`;
+  } else if (input.ageDays >= 1095) {
+    tenureNote = `Long holdout (${Math.round(input.ageDays)}d tracked); hold 4 weeks only if organic yield covers cash cost.`;
   } else {
     tenureNote = `${Math.round(input.ageDays)}d tracked with no token; hold 4 weeks across at least one full snapshot epoch.`;
   }
@@ -559,44 +579,46 @@ export function buildFarmPlan(input: FarmInput, capitalOverride?: number): FarmS
     time: `${econ.holdWeeks} weeks`,
   });
 
-  // 5. Weekly touch
-  const weeklyAction = profile.weekly.replace(/\{N\}/g, input.name);
+  // 6. Weekly touch
   steps.push({
     title: 'Weekly touch',
-    body: `Once per week, ${weeklyAction}.`,
+    body: `Once per week, ${fill(profile.weekly)}.`,
     cost: `${fmtUsd(pGas * econ.holdWeeks)} (${econ.holdWeeks} calls)`,
     time: '5 min/wk',
   });
 
-  // 6. Risk check
+  // 7. Exit & claim
   steps.push({
-    title: 'Risk check',
-    body: `${profile.risk}.`,
-    cost: '$0',
-    time: '10 min pre-entry',
-  });
-
-  // 7. Exit
-  steps.push({
-    title: 'Exit',
-    body: `To unwind, ${profile.exit}.`,
+    title: 'Exit & claim',
+    body: `To unwind, ${fill(profile.exit)}, and claim any post-TGE token rewards.`,
     cost: `${fmtUsd(pGas * 2)} (2 calls)`,
     time: profile.exitTime,
   });
 
-  // 8. Budget & Verdict (100% consistent with cashCostUsd & expNetUsd)
+  // 8. Budget & Verdict (penny-exact reconciliation + true elapsed & active time)
   const oddsPct = Math.round(input.rem_launch_odds * 100);
   const netSign = econ.expNetUsd >= 0 ? '+' : '-';
   const aprTxt = `${econ.expAprPct >= 0 ? '+' : ''}${econ.expAprPct.toFixed(1)}% exp APR`;
+  const fmtCap = (n: number): string => `$${Math.round(n).toLocaleString('en-US')}`;
   const beNote =
-    econ.breakEvenCondUsd > 0
-      ? `cond. break-even ${fmtUsd(econ.breakEvenCondUsd)}`
-      : 'fees exceed pro-rata yield';
+    econ.verdict === 'FARM'
+      ? econ.breakEvenExpUsd > 0
+        ? `min cap ${fmtCap(econ.breakEvenExpUsd)}`
+        : `cond. min cap ${fmtCap(econ.breakEvenCondUsd)}`
+      : econ.breakEvenExpUsd > 0
+        ? `needs ≥${fmtCap(econ.breakEvenExpUsd)} cap to clear expected cost`
+        : econ.breakEvenCondUsd > 0
+          ? `cond. min cap ${fmtCap(econ.breakEvenCondUsd)}; rely on organic yield`
+          : 'fees exceed pro-rata yield; skip unless base yield pays';
+  const activeMins = 10 + 10 + (isStaging ? 30 : 15) + (econ.secondaryChain ? 20 : 0) + econ.holdWeeks * 5 + 10;
+  const activeHrs = (activeMins / 60).toFixed(1);
+  const extraWks = (isStaging ? 1 : 0) + (profile.exitTime.includes('7') || profile.exitTime.includes('14') ? 1 : 0);
+  const totalWks = econ.holdWeeks + extraWks;
   steps.push({
     title: `Verdict: ${econ.verdict}`,
-    body: `At ${fmtUsd(econ.capitalUsd)}, cash cost is ${fmtUsd(econ.cashCostUsd)} (${fmtUsd(econ.gasUsd)} gas + ${fmtUsd(econ.frictionUsd)} fees). 5% pro-rata of ${fmtShortUsd(input.implied_value_usd)} pays ${fmtUsd(econ.condGrossUsd)} if launched (${fmtUsd(econ.expGrossUsd)} at ${oddsPct}% peer odds, net ${netSign}${fmtUsd(Math.abs(econ.expNetUsd))} / ${aprTxt}; ${beNote}). Illustrative.`,
+    body: `At ${capTxt}, cash cost is ${fmtUsd(econ.cashCostUsd)} (${fmtUsd(econ.gasUsd)} gas + ${fmtUsd(econ.frictionUsd)} fees). 5% pro-rata of ${fmtShortUsd(input.implied_value_usd)} pays ${fmtUsd(econ.condGrossUsd)} if launched (${fmtUsd(econ.expGrossUsd)} at ${oddsPct}% odds; net ${netSign}${fmtUsd(Math.abs(econ.expNetUsd))} / ${aprTxt}; ${beNote}). Illustrative.`,
     cost: `${fmtUsd(econ.cashCostUsd)} cash`,
-    time: `${econ.holdWeeks + 1} weeks`,
+    time: `${totalWks} wks (~${activeHrs}h active)`,
   });
 
   return steps;
@@ -637,6 +659,7 @@ export function buildSummaryScript(board: BoardRow[], summary: BoardSummary): st
     role: a.role,
   }));
   const u = summary.universe;
+  const o = summary.odds;
   const payload = {
     as_of: summary.as_of,
     floor: summary.floor_usd,
@@ -654,12 +677,23 @@ export function buildSummaryScript(board: BoardRow[], summary: BoardSummary): st
     },
     m: { ...summary.model, cat_eff: keptCatEff },
     o: {
-      n: summary.odds.n_peers,
-      nt: summary.odds.n_tokenized,
-      brier: summary.odds.brier_10f,
-      base: summary.odds.brier_base,
-      skill: summary.odds.brier_skill,
-      auc: summary.odds.auc_10f,
+      n: o.n_peers,
+      nt: o.n_tokenized,
+      b0: o.b0,
+      b_tvl: o.b_tvl,
+      b_age: o.b_age,
+      b_age_hi: o.b_age_hi,
+      b_age_miss: o.b_age_miss,
+      b_ch: o.b_ch,
+      b_g: o.b_g,
+      ref_log_tvl: o.ref_log_tvl,
+      ref_log_age: o.ref_log_age,
+      ref_g: o.ref_g,
+      fam_eff: o.fam_eff,
+      brier: o.brier_10f,
+      base: o.brier_base,
+      skill: o.brier_skill,
+      auc: o.auc_10f,
     },
     val: {
       lm: {
@@ -687,14 +721,16 @@ export function buildSummaryScript(board: BoardRow[], summary: BoardSummary): st
   return `window.SUMMARY=${JSON.stringify(payload)};\n`;
 }
 
-// Full pre-token rows + ALL 416 trading protocols written to /output/data.js (beside dashboard/,
-// outside the 64 KiB dossier source cap) so dashboard/model.js can LIVE-REFIT the exact 92-comp
-// L1-IRLS Ridge model in the browser and Tab 2 can search/filter every trading protocol.
+// Full pre-token rows + ALL 416 trading protocols + ALL excluded pre-token protocols
+// written to /output/data.js (beside dashboard/, outside the 64 KiB dossier source cap)
+// so dashboard/model.js can LIVE-REFIT BOTH the 92-comp L1-IRLS valuation model AND the
+// 436-peer logistic survival odds model in the browser, and Tab 2 can inspect all 758 protocols.
 export function buildRowsScript(board: BoardRow[], summary: BoardSummary): string {
   const sortedRows = board.slice().sort((a, b) => a.rank - b.rank);
   const catSet = new Set<string>();
   for (const r of sortedRows) catSet.add(r.category);
   for (const c of summary.all_trading) catSet.add(c.category);
+  for (const e of summary.excluded_pretoken) catSet.add(e.category);
   const catList = Array.from(catSet).sort();
   const catIdx = new Map<string, number>();
   catList.forEach((c, i) => catIdx.set(c, i));
@@ -706,6 +742,10 @@ export function buildRowsScript(board: BoardRow[], summary: BoardSummary): strin
   const chList = Array.from(chSet).sort();
   const chIdx = new Map<string, number>();
   chList.forEach((c, i) => chIdx.set(c, i));
+
+  const rsnList = Array.from(new Set(summary.excluded_pretoken.map((e) => e.reason))).sort();
+  const rsnIdx = new Map<string, number>();
+  rsnList.forEach((r, i) => rsnIdx.set(r, i));
 
   const compactRows = sortedRows.map((r) => {
     const base: Array<number | string | null | number[]> = [
@@ -724,7 +764,10 @@ export function buildRowsScript(board: BoardRow[], summary: BoardSummary): strin
       Math.round(r.rem_launch_odds * 100),
     ];
     const sd = r.raw_implied_usd - r.implied_value_usd;
-    if (sd !== 0) base.push(sd);
+    if (sd !== 0 || r.sibling_token !== null) {
+      base.push(sd);
+      if (r.sibling_token !== null) base.push(r.sibling_token);
+    }
     return base;
   });
 
@@ -732,7 +775,9 @@ export function buildRowsScript(board: BoardRow[], summary: BoardSummary): strin
     .filter((s) => catIdx.has(s.category))
     .map((s) => [catIdx.get(s.category)!, s.priced_n, s.median_mult, s.tok_n, s.total_n]);
 
-  // All trading tokens: [slug, name, symbol, catIdx, tvl, mcap, looPred, g7d, ageDays, chCount, statusCode(2=model,1=excl,0=unpriced)]
+  // All trading tokens: [slug, name, symbol, catIdx, tvl, mcap, looPred, g7d, ageDays, chCount, statusCode]
+  // statusCode: 3=clean model comp (92), 2=clean unpriced (152), 1=excluded priced (36), 0=excluded unpriced (136)
+  // Thus clean trading peers = statusCode >= 2 (exact 244 peers -> + 192 board = 436 clean eligible peers!)
   const compactTrading = summary.all_trading.map((c) => [
     c.slug,
     c.name,
@@ -744,15 +789,32 @@ export function buildRowsScript(board: BoardRow[], summary: BoardSummary): strin
     c.change_7d,
     c.ageDays,
     c.chainCount,
-    c.status === 'model' ? 2 : c.status === 'excluded' ? 1 : 0,
+    c.status === 'model' ? 3 : c.status === 'excluded' ? 1 : c.clean ? 2 : 0,
   ]);
+
+  const compactExcl = summary.excluded_pretoken.map((e) => [
+    e.slug,
+    e.name,
+    catIdx.get(e.category) ?? 0,
+    e.tvl_usd,
+    rsnIdx.get(e.reason) ?? 0,
+  ]);
+
+  const boardCats = new Set(sortedRows.map((r) => r.category));
+  const oddsCatEff: Record<string, number> = {};
+  for (const [k, v] of Object.entries(summary.odds.cat_eff)) {
+    if (boardCats.has(k)) oddsCatEff[k] = v;
+  }
 
   return `window.BOARD_ROWS=${JSON.stringify({
     cats: catList,
     chs: chList,
+    rsns: rsnList,
     gas: GAS_USD,
+    oc: oddsCatEff,
     secs: compactSectors,
     rows: compactRows,
     trading: compactTrading,
+    excl: compactExcl,
   })};\n`;
 }
